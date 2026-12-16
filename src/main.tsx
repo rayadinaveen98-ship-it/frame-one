@@ -11,8 +11,8 @@ if (!el) throw new Error('Application mount element is missing');
 // Explicit QA-only entry: opt-in URL, no automatic navigation, account, or
 // real lesson/project storage. Keeps the original APK Home route unchanged.
 // Remove this entry before production promotion if the design is not accepted.
-const designPreview = new URLSearchParams(window.location.search)
-  .get('workbench-preview') === 'gate-b';
+const designPreview = import.meta.env.VITE_WORKBENCH_PREVIEW === 'gate-b'
+  || new URLSearchParams(window.location.search).get('workbench-preview') === 'gate-b';
 
 createRoot(el).render(designPreview ? <CinematicWorkbenchPreview /> : <App />);
 // Deliberately no StrictMode during the temporary legacy event-listener bridge.
