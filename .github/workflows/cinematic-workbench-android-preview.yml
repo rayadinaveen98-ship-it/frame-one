@@ -1,0 +1,113 @@
+name: Frame One Cinematic Workbench Android design preview
+
+on:
+  pull_request:
+    paths:
+      - 'src/main.tsx'
+      - 'src/components/CinematicWorkbenchPreview.tsx'
+      - 'src/components/cinematic-workbench-preview.css'
+      - '.github/workflows/cinematic-workbench-android-preview.yml'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  design-preview-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Android tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install Android platform
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Locked install
+        run: npm ci --no-audit --no-fund
+      - name: Test unmodified application contracts
+        run: npm test
+      - name: Build explicit Gate B preview UI
+        env:
+          VITE_WORKBENCH_PREVIEW: gate-b
+        run: npm run build
+      - name: Restrict test package to its own Android identity (runner only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('capacitor.config.ts')
+          content=p.read_text(encoding='utf-8')
+          assert content.count("appId: 'com.frameone.learncinema'")==1, "Unexpected production Android package"
+          assert content.count("appName: 'Frame One'")==1, "Unexpected production app name"
+          content=content.replace("appId: 'com.frameone.learncinema'","appId: 'com.frameone.workbenchpreview'")
+          content=content.replace("appName: 'Frame One'","appName: 'Frame One Studio Preview'")
+          p.write_text(content,encoding='utf-8')
+          assert "com.frameone.learncinema" not in content
+          print("Design-preview-only package identity is isolated.")
+          PY
+      - name: Generate Android project from the separately bundled app
+        run: |
+          npx cap add android
+          npx cap sync android
+          python3 scripts/render-brand-icons.py --android
+      - name: Ensure distinct Android debug version code
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=Path('android/app/build.gradle')
+          value=p.read_text(encoding='utf-8')
+          new=300000+int(os.environ['GITHUB_RUN_NUMBER'])
+          value,n=re.subn(r'(?m)^(\s*)versionCode\s+1\s*$',lambda m:f'{m.group(1)}versionCode {new}',value)
+          assert n==1, 'Expected one Capacitor-generated versionCode'
+          assert 'com.frameone.workbenchpreview' in value, 'Wrong Android applicationId'
+          p.write_text(value,encoding='utf-8')
+          print('Design-preview versionCode:',new)
+          PY
+      - name: Assemble design-preview debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify package ID, signature and assembled app
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > preview-signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | head -n 3 > preview-package.txt
+          grep -q "name='com.frameone.workbenchpreview'" preview-package.txt
+          grep -q "Frame One Studio Preview" preview-package.txt
+          unzip -Z1 "$apk" | grep -Fx 'assets/public/index.html'
+          printf 'Build-only VITE_WORKBENCH_PREVIEW=gate-b; no changes to real Frame One package.\n' >> preview-package.txt
+          sha256sum "$apk" > preview-sha256.txt
+          cat preview-package.txt
+      - name: Upload standalone Android design-preview package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frameone-cinematic-workbench-gate-b-android-preview
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            preview-package.txt
+            preview-signature.txt
+            preview-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
