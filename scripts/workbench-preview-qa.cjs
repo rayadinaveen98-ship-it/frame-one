@@ -52,10 +52,13 @@ async function testSize(width,height){
  await page.getByRole('button',{name:'Continue to a decision →'}).click();
  await page.getByRole('button',{name:'Side light'}).click();
  await page.getByRole('button',{name:'See the comparison →'}).click();
- await page.locator('#cw-power').fill('55');
- await page.locator('#cw-softness').fill('70');
- assert.equal(await page.locator('#cw-power').inputValue(),'55');
- assert.equal(await page.locator('#cw-softness').inputValue(),'70');
+ await page.locator('#cw-power').focus();
+ await page.locator('#cw-power').press('Home');
+ await page.locator('#cw-power').press('ArrowRight');
+ await page.locator('#cw-softness').focus();
+ await page.locator('#cw-softness').press('End');
+ assert.equal(await page.locator('#cw-power').inputValue(),'25');
+ assert.equal(await page.locator('#cw-softness').inputValue(),'100');
  await page.getByRole('button',{name:'Only the price of the camera'}).click();
  assert.equal(await page.getByRole('button',{name:'Apply this idea →'}).isDisabled(),true);
  await page.getByRole('button',{name:'Light direction, size, distance and strength'}).click();
@@ -75,7 +78,8 @@ async function testSize(width,height){
  await page.getByRole('button',{name:'Move The clock earlier'}).click();
  assert.equal((await page.locator('.cw-edit-row strong').allInnerTexts())[0],'The clock');
  assert.match(await page.locator('.cw-teaching-note').last().innerText(),/clock becomes the first clue/i);
- await page.locator('#cw-hold-clock').fill('1');
+ await page.locator('#cw-hold-clock').focus();
+ await page.locator('#cw-hold-clock').press('Home');
  assert.match(await page.getByRole('button',{name:/Play 5s sequence/}).innerText(),/5s/);
  await page.screenshot({path:path.join(shots,'editing-reordered-'+width+'.png'),animations:'disabled'});
  await page.getByRole('button',{name:/Play 5s sequence/}).click();
